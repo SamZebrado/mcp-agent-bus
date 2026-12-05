@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import sys
-import traceback
 from pathlib import Path
 from typing import Any, Callable
 
@@ -230,11 +229,12 @@ class McpServer:
                     },
                 }
             return self.error(req_id, -32601, f"method not found: {method}")
-        except Exception as exc:
-            message = str(exc)
-            if not isinstance(exc, BusError):
-                message = f"{message}\n{traceback.format_exc()}"
-            return self.error(req_id, -32000, message)
+        except BusError as exc:
+            return self.error(req_id, -32000, str(exc))
+        except Exception:
+            # Hosts may retain stdio responses. Do not send unexpected exception
+            # messages or stack frames: they can include local paths or input.
+            return self.error(req_id, -32000, "internal bus error")
 
     def error(self, req_id: Any, code: int, message: str) -> dict[str, Any]:
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}

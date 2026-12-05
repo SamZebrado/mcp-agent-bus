@@ -6,6 +6,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from mcp_agent_bus.server import McpServer
 
 
 class McpStdioTests(unittest.TestCase):
@@ -83,6 +87,21 @@ class McpStdioTests(unittest.TestCase):
             self.assertEqual(payload["agent_name"], "审阅者")
             self.assertEqual(payload["role"], "確認係")
             self.assertEqual(replies[1]["result"], {})
+
+    def test_internal_failures_do_not_return_exception_details(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            server = McpServer(Path(tmp))
+            try:
+                request = {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                           "params": {"name": "list_tasks", "arguments": {}}}
+                with patch.object(server, "call_tool", side_effect=RuntimeError("private diagnostic")):
+                    self.assertEqual(server.handle(request), {
+                        "jsonrpc": "2.0", "id": 7,
+                        "error": {"code": -32000, "message": "internal bus error"},
+                    })
+                self.assertFalse(server.handle(request)["result"]["isError"])
+            finally:
+                server.close()
 
     def test_tools_list_and_call(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
